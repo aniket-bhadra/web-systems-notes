@@ -313,6 +313,9 @@ WebAssembly:
   - Site
   - Process
 
+
+
+
 Inside each sandbox:
 - Separate execution contexts for JavaScript
 - Separate execution contexts for WebAssembly
@@ -323,3 +326,184 @@ Inside each sandbox:
 
 - JavaScript remains the core language of the web
 - WebAssembly does **not**
+
+# Program, Process, Threads, and CPU Execution
+
+## Program, Process, and Memory
+
+- Code stored on disk is a **program**.
+- When the user double-clicks the program, the OS loads and maps that code into RAM and allocates memory regions for it. That running instance is called a **process**.
+- The OS allocates and maps four main types of memory into a process’s virtual address space:
+  - **Code segment** (instructions, read-only)
+  - **Global / static data**
+  - **Heap**
+  - **Stacks**
+
+### Threads and Memory Sharing
+
+If a process has multiple threads:
+- Code segment, global/static data, and heap are **shared** across all threads
+- Each thread gets its **own stack**
+- Each thread also has its **own execution state**
+
+The same program file can create multiple processes, and each process has:
+- Its own independent memory
+- Its own execution state
+
+**Execution state** = the exact point and condition where a thread was running, so the CPU knows which instruction to run next and with what data.
+
+---
+
+## Threads and Instruction Execution
+
+- Once the process is running, instructions from the code segment are fetched from memory and executed by the CPU.
+- The logical execution context that determines which sequence of instructions is executed next is called a **thread**.
+- A thread is **not a physical component**; it is a logical execution context created and managed by the OS.
+- A thread does **not move data**. It only stores execution context:
+  - Instruction pointer (program counter)
+  - Saved register state
+  - Stack state
+
+This context tells the CPU which instruction to execute next.
+
+### Data Flow vs Thread Role
+
+- Data flows through hardware:
+  - RAM → CPU caches (L3 → L2 → L1) → registers
+- Threads only define **which instruction will be executed next** by the CPU core.
+
+---
+
+## Single-threaded vs Multi-threaded Processes
+
+### Single-threaded Application
+- The process has one execution path
+- All instructions flow through that single thread
+- If the thread blocks (I/O, sleep, wait), the entire application stalls
+
+### Multi-threaded Application
+- The process has multiple execution paths (threads)
+- All threads share the same code segment and heap
+- Each thread has its own stack and execution state
+- If one thread blocks, the process can continue via other threads
+
+Important clarifications:
+- Instructions are **not divided** between threads
+- Each thread can execute **any instruction** from the same code segment
+- A process has one code base, and all threads read from that same code segment
+
+Each thread has:
+- **1 program counter**
+- **1 stack** (allocated within the process’s address space by the OS)
+- **1 register set**
+
+Each thread independently chooses its next instruction using its own program counter.
+
+---
+
+## OS Threads, Hardware Threads, and the CPU
+
+- Each instruction is fetched and executed according to an **OS thread’s** program counter.
+- An **OS thread** is mapped to a **CPU hardware thread**.
+- A hardware thread is also a **logical execution path**, not a physical component.
+- Through the hardware thread, the instruction stream enters a **physical CPU core** for execution.
+
+### CPU Core and Hardware Threads
+
+- A CPU core owns one or more hardware threads.
+- Each hardware thread has its own architectural state:
+  - Program counter
+  - Registers
+- This allows the core to accept and interleave instruction streams from different OS threads.
+- A core can expose one or more hardware threads; the number depends on CPU design.
+
+---
+
+## How Instructions Actually Run on a Core
+
+- An entire thread does **not** enter the CPU core.
+- Instead:
+  - Instructions from that thread are streamed into the core in order
+  - The CPU executes them one by one
+- Internally, the CPU may pipeline, reorder, or overlap instructions for performance.
+
+Architecturally:
+- One CPU core can handle one instruction stream from one OS-level thread at a time
+- With **Hyper-Threading / SMT**, a core exposes multiple hardware threads and interleaves instruction streams from multiple OS threads
+
+Execution pattern:
+- Execute a few instructions from OS Thread A
+- Then a few from OS Thread B
+- Then switch back to OS Thread A  
+All within a very small time window, using the same execution units.
+
+This interleaving **appears parallel**, even though execution units are shared.
+
+---
+
+## Scheduling and Parallelism
+
+- The OS can schedule multiple threads on the same core
+- They are **not truly parallel** like threads running on separate cores
+- **True parallel execution** happens only when threads run on different physical cores
+
+---
+
+## What a Thread Does *Not* Contain
+
+- A thread does **not** carry or hold data
+- A thread does **not** store program instructions
+- “Thread runs instructions” means:
+  - The CPU executes the thread’s instructions
+  - Those instructions cause the CPU to fetch data from RAM
+
+Thread = **which instructions are running**, not where data lives.
+
+Data flows from:
+- RAM → L3 → L2 → L1 → registers
+
+---
+
+## OS Thread Execution State (Precise Meaning)
+
+An OS thread stores **execution state**, which includes:
+- Instruction pointer (program counter)
+- Register state (saved snapshot of CPU registers)
+- Stack state
+
+It does **not** store program data or program instructions.
+
+Technically:
+- RAM stores the bits representing the saved CPU register snapshot
+- The OS labels those bits as belonging to a specific OS thread
+
+---
+
+## Context Switching
+
+- When the OS scheduler assigns an OS thread to a CPU core:
+  - The OS loads the thread’s saved execution state from memory into CPU registers
+  - The CPU resumes execution from that exact point
+
+This execution state tells the CPU **where to continue execution**.
+
+---
+
+## CPU Hardware Threads (SMT)
+
+- A CPU hardware thread is a logical execution slot inside a CPU core.
+- It allows a single core to run multiple OS threads simultaneously by:
+  - Sharing the core’s execution resources
+- Hardware threads enable parallel instruction streams **within one core**.
+
+Parallel execution on one core (via hardware threads):
+- Works for OS threads from the **same process** or **different processes**
+- Is limited by shared execution resources
+
+
+
+
+
+
+
+
